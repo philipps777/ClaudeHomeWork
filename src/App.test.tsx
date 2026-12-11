@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { mockFetch, rawShow, rawShows } from './test/fetchMock'
 
@@ -27,6 +27,17 @@ describe('App', () => {
     expect(skeletons()).toHaveLength(20)
     expect(screen.getByRole('status')).toHaveTextContent('Loading shows…')
     expect(cards()).toHaveLength(0)
+  })
+
+  it('links the logo to the app base URL, not to the site root', () => {
+    vi.stubEnv('BASE_URL', '/ClaudeHomeWork/')
+    mockFetch()
+    render(<App />)
+
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'PrimeSerials' })).toHaveAttribute(
+      'href',
+      '/ClaudeHomeWork/',
+    )
   })
 
   it('renders 20 cards with poster, name, rating, year, genres and placeholders', async () => {
