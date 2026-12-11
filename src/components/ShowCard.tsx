@@ -1,0 +1,68 @@
+import { useState } from 'react'
+import type { Show } from '../api/tvmaze'
+import { StarIcon, TvIcon } from './icons'
+
+const MAX_GENRES = 3
+
+export function ShowCard({ show }: { show: Show }) {
+  const [imageFailed, setImageFailed] = useState(false)
+  const hasPoster = show.posterUrl !== null && !imageFailed
+  const shownGenres = show.genres.slice(0, MAX_GENRES)
+  const hiddenGenres = show.genres.length - shownGenres.length
+
+  return (
+    <article className="group flex flex-col overflow-hidden rounded-2xl bg-white/85 shadow-sm ring-1 ring-slate-200/80 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-sky-900/10">
+      <div className="relative aspect-2/3 overflow-hidden bg-slate-100">
+        {hasPoster ? (
+          <img
+            src={show.posterUrl ?? undefined}
+            alt={`${show.name} poster`}
+            loading="lazy"
+            onError={() => setImageFailed(true)}
+            className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div
+            role="img"
+            aria-label={`No poster for ${show.name}`}
+            className="flex size-full items-center justify-center bg-linear-to-br from-sky-100 via-slate-100 to-rose-100"
+          >
+            <TvIcon className="size-12 text-teal-600/50" />
+          </div>
+        )}
+
+        <span
+          className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-xs font-semibold text-slate-900 shadow-sm ring-1 ring-slate-200/60 backdrop-blur-sm"
+          aria-label={show.rating === null ? 'No rating' : `Rating ${show.rating.toFixed(1)}`}
+        >
+          <StarIcon className="size-3.5 text-teal-500" />
+          {show.rating === null ? 'N/A' : show.rating.toFixed(1)}
+        </span>
+      </div>
+
+      <div className="flex flex-1 flex-col gap-2 p-3">
+        <h3 className="line-clamp-2 text-sm leading-snug font-semibold text-slate-900" title={show.name}>
+          {show.name}
+        </h3>
+        <p className="text-xs font-medium text-slate-500">{show.year ?? 'TBA'}</p>
+        {shownGenres.length > 0 && (
+          <ul className="mt-auto flex flex-wrap gap-1" aria-label="Genres">
+            {shownGenres.map((genre) => (
+              <li key={genre} className="rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800 ring-1 ring-teal-100">
+                {genre}
+              </li>
+            ))}
+            {hiddenGenres > 0 && (
+              <li
+                className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+                title={show.genres.slice(MAX_GENRES).join(', ')}
+              >
+                +{hiddenGenres}
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
+    </article>
+  )
+}

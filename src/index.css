@@ -1,1 +1,11 @@
 @import "tailwindcss";
+
+/* Light "cold morning and dawn" background: icy blue-gray with a faint warm glow at the top. */
+body {
+  @apply min-h-svh bg-slate-50 text-slate-900 antialiased;
+  background-image:
+    radial-gradient(ellipse 90% 45% at 50% -5%, var(--color-orange-100), transparent 70%),
+    radial-gradient(ellipse 60% 35% at 85% 0%, var(--color-rose-100), transparent 70%),
+    linear-gradient(to bottom, var(--color-sky-50), var(--color-slate-100) 55%, var(--color-slate-50));
+  background-attachment: fixed;
+}
