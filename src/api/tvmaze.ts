@@ -54,20 +54,24 @@ export function toShow(raw: TvmazeShow): Show {
   }
 }
 
-/** Loads one page of the TVmaze show index (`/shows?page=N`, up to 250 shows). */
-export async function fetchShowsPage(
-  page: number,
-  signal?: AbortSignal,
-): Promise<ShowsPage> {
+/**
+ * Fetches `url` and returns the parsed JSON array, or null for HTTP 404 when `allowNotFound`.
+ * Network failures, other error statuses and bad JSON become ApiError; an abort passes through.
+ */
+async function fetchJsonArray(
+  url: string,
+  signal: AbortSignal | undefined,
+  allowNotFound: boolean,
+): Promise<unknown[] | null> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE_URL}/shows?page=${page}`, { signal })
+    response = await fetch(url, { signal })
   } catch (error) {
     if (isAbortError(error)) throw error
     throw new ApiError('Network error')
   }
 
-  if (response.status === 404) return { shows: [], isLastPage: true }
+  if (allowNotFound && response.status === 404) return null
   if (!response.ok) throw new ApiError(`HTTP ${response.status}`)
 
   let data: unknown
@@ -78,6 +82,38 @@ export async function fetchShowsPage(
     throw new ApiError('Invalid response')
   }
   if (!Array.isArray(data)) throw new ApiError('Invalid response')
+  return data
+}
 
+/** Loads one page of the TVmaze show index (`/shows?page=N`, up to 250 shows). */
+export async function fetchShowsPage(
+  page: number,
+  signal?: AbortSignal,
+): Promise<ShowsPage> {
+  const data = await fetchJsonArray(`${API_BASE_URL}/shows?page=${page}`, signal, true)
+  if (data === null) return { shows: [], isLastPage: true }
   return { shows: (data as TvmazeShow[]).map(toShow), isLastPage: false }
+}
+
+/** One item of the `/search/shows` response. */
+interface TvmazeSearchResult {
+  score: number
+  show: TvmazeShow
+}
+
+/** Searches shows by name (`/search/shows?q=`). TVmaze returns up to 10 best matches. */
+export async function searchShows(query: string, signal?: AbortSignal): Promise<Show[]> {
+  const data = await fetchJsonArray(
+    `${API_BASE_URL}/search/shows?q=${encodeURIComponent(query)}`,
+    signal,
+    false,
+  )
+  const seen = new Set<number>()
+  const shows: Show[] = []
+  for (const item of data as TvmazeSearchResult[]) {
+    if (item?.show == null || seen.has(item.show.id)) continue
+    seen.add(item.show.id)
+    shows.push(toShow(item.show))
+  }
+  return shows
 }

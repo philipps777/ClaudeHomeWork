@@ -211,3 +211,152 @@ Changed files:
 - Повернув реальний `fetch` і натиснув «Try again» мишею: запит `page=1`, alert зник, 40 унікальних карток.
 - Перезавантажив сторінку: 20 карток, alert немає, у консолі лише повідомлення `[vite]`, помилки «Rendered more hooks» немає; у лозі Vite 0 помилок.
 - Сценарій порожньої першої сторінки в браузері не перевіряв, лише тестом.
+
+## Feature 2
+
+### Prompt
+
+Додай над каталогом поле пошуку за назвою серіалу.
+Якщо пошук іде через API, використай наявний модуль/функцію запиту до API у проєкті.
+Коли нічого не знайдено, сторінка показує повідомлення про це.
+Готово, коли:
+- над каталогом відображається поле пошуку;
+- після введення запиту в каталозі відображаються тільки серіали, що відповідають запиту;
+- при очищенні поля пошуку повертається початковий каталог із пагінацією;
+- коли за запитом нічого не знайдено, замість карток відображається зрозуміле повідомлення про відсутність результатів;
+- перевірити це можна за допомогою тестів та в браузері (введення реальної назви, введення неіснуючого запиту, очищення поля).
+Перевір результат у браузері: покажи, що перевірив, що побачив і чого не перевірив.
+Якщо в консолі є помилки, наведи їх.
+Перед планом спитай мене про все, що незрозуміло.
+Після затвердження плану спершу створи в NOTES.md розділ «Feature 2» з підрозділами Prompt, Plan changes і Plan.
+У Prompt встав цей промпт без змін.
+У Plan changes перелічи українською, що я просив змінити в плані, або напиши None.
+У Plan встав затверджений план без змін, тільки зроби його заголовки на три рівні нижчими.
+
+### Plan changes
+
+None
+
+### Plan
+
+#### Feature 2: Search by show name
+
+##### Context
+The PrimeSerials catalog (Feature 1) shows TVmaze shows page by page with "Show more".
+Users cannot find a specific show by name.
+Goal: a search field above the catalog. While a query is active, the grid shows only matching shows. Clearing the field returns the catalog as it was. No matches → a clear "no results" message.
+
+##### Decisions (from your answers)
+- Search via the TVmaze API: `GET https://api.tvmaze.com/search/shows?q=<query>`. It searches the whole database (fuzzy, ordered by relevance).
+- Debounce 300 ms after the last keystroke. A newer query aborts the older request (AbortController).
+- Clearing keeps the catalog state: the catalog hook stays mounted, so loaded cards, `visibleCount` and "Show more" stay as they were. No new request.
+- A clear button (×) inside the field; Escape also clears.
+- No `?q=` in the URL.
+
+##### Facts and assumptions about the API
+- From https://www.tvmaze.com/api: URL `/search/shows?q=:query`, fuzzy match (fuzziness 2), results by relevance, rate limit at least 20 calls / 10 s per IP, HTTP 429 when exceeded.
+- Not stated in the docs (from my knowledge, not sure): the response is an array of `{ score, show }` and holds at most 10 results, with no pagination. I will check the real response in the browser before I write the code. If the shape differs, I stop and tell you.
+- So search results have no "Show more" and no pagination.
+
+##### UI
+- Position: between the Hero and the catalog grid, full width of the content column, max width ~ `max-w-xl`.
+- `<form role="search">` with `<input type="search">`, visible label "Search shows" as `sr-only` + placeholder "Search by show name…", search (magnifier) icon on the left, × button on the right (only when the field has text; `aria-label="Clear search"`). Style matches the page: white, rounded, teal focus ring. Enter does not reload the page (`preventDefault`).
+- UI text language: English, as the existing UI.
+- Query is trimmed. Empty or whitespace-only → catalog mode.
+- Search mode (query not empty):
+  - Loading (debounce running or request running): 10 skeleton cards + sr-only status "Searching…".
+  - Results: the cards of the found shows, in API order, with the same `ShowCard`. "Show more" and "You've reached the end." are hidden.
+  - No results: instead of cards, a message box (`role="status"`): "No shows found for “<query>”." + hint "Check the spelling or try another name."
+  - Error: the existing `ErrorMessage` alert with the reason (e.g. "HTTP 503", "HTTP 429", "Network error"); "Try again" repeats the same search. No automatic retries.
+  - Catalog errors are hidden in search mode and shown again after clearing.
+- Catalog mode: exactly as now.
+
+##### Implementation
+First step: add section "## Feature 2" to `NOTES.md` with "### Prompt" (your prompt, unchanged), "### Plan changes" (in Ukrainian, or None), "### Plan" (this approved plan, headings three levels lower).
+
+Changed files:
+- `src/api/tvmaze.ts`: add `searchShows(query, signal): Promise<Show[]>`.
+  - URL `${API_BASE_URL}/search/shows?q=${encodeURIComponent(query)}`.
+  - Reuses `toShow`, `ApiError`, `isAbortError` and the same error rules as `fetchShowsPage`: network failure → `ApiError("Network error")`; non-OK (including 404 and 429) → `ApiError("HTTP <status>")`; not an array or bad JSON → `ApiError("Invalid response")`; abort passes through.
+  - Maps `item.show` with `toShow`; drops repeated ids (simple `Set` filter, so the API module does not import from the hooks folder).
+  - Extract the shared "fetch + check + parse JSON" part into one private helper inside `tvmaze.ts`, used by both functions, so the error rules stay in one place. `fetchShowsPage` keeps its behavior (404 → last page) and its tests must still pass.
+- New `src/hooks/useShowSearch.ts`: `useShowSearch(query)`.
+  - Exported `SEARCH_DEBOUNCE_MS = 300`.
+  - Trimmed query empty → `{ isActive: false }`, aborts any running request.
+  - Otherwise waits 300 ms, then calls `searchShows`. Effect cleanup clears the timer and aborts the request (safe under StrictMode). A response for an old query never changes state (the query is part of the stored result).
+  - Returns `{ isActive, isSearching, results: Show[] | null, error: string | null, retry }`. `retry` repeats the search for the current query.
+- New `src/components/SearchBar.tsx`: controlled input + × button, props `value`, `onChange`.
+- New `src/components/NoResults.tsx`: the "No shows found" message.
+- `src/components/icons.tsx`: add `SearchIcon` and `CloseIcon`.
+- `src/App.tsx`: holds `query` state; renders `SearchBar` above the section; picks catalog mode or search mode as described in UI. `aria-busy` follows the active mode.
+
+##### Tests
+- `src/api/tvmaze.test.ts`: `searchShows` builds an encoded URL (`q=the%20office`), maps `{ score, show }` to `Show`, de-duplicates ids, empty array → `[]`, 500 → `ApiError("HTTP 500")`, 429 → `ApiError("HTTP 429")`, network error, invalid JSON shape. Existing `fetchShowsPage` tests stay unchanged and pass.
+- `src/App.test.tsx` (mocked `fetch`, fake timers for the debounce):
+  - The search field is shown above the catalog grid.
+  - Typing "girls": no request before 300 ms; one request to `/search/shows?q=girls` after 300 ms; only the found shows are shown; "Show more" is hidden.
+  - Fast typing ("g", "gi", "gir") → one request, for the last query.
+  - A newer query aborts the older request; a late answer for the old query does not replace the new results.
+  - Empty result → "No shows found for “zzzz”." and no cards.
+  - Clearing with ×, with Escape, and by deleting the text → the catalog returns with the same cards (e.g. 40 after one "Show more") and "Show more"; no new catalog request.
+  - Whitespace-only query → catalog mode, no search request.
+  - Search error (503) → alert with "HTTP 503"; "Try again" repeats the same search and shows results.
+  - Search under `React.StrictMode` → results render, no stuck loading.
+
+##### Verification
+1. `npm test`, `npm run build`, `npm run lint` — all must pass. I run them on Node 24 (as in Feature 1).
+2. Browser (Claude in Chrome, dev server at http://localhost:5173, started by me on Node 24; I stop it at the end):
+   - First, read one real response of `/search/shows?q=girls` to confirm the shape and the result count.
+   - Search field is visible above the grid (screenshot).
+   - Real name ("Breaking Bad" and "girls"): only matching cards; "Show more" hidden.
+   - Non-existing query ("qwzxqwzx"): "No shows found" message, no cards.
+   - Clear the field (× button, then typing + deleting): the catalog returns with the same cards and "Show more" works.
+   - Load 40 cards, search, clear → still 40 cards.
+   - Error: mock `window.fetch` for `/search/` with 503 → alert; restore → "Try again" works.
+   - Read console messages; list all errors and warnings.
+3. Report: result, checks and results, what I saw in the browser, what I did not check (e.g. real 429, slow network, other browsers, screen readers).
+4. No commit unless you ask.
+
+### Code review
+
+Один запуск `/code-review` (незакомічені зміни Feature 2 разом зі змінами інтерфейсу):
+
+1. `src/hooks/useShowSearch.ts:49`: якщо очистити поле і знову ввести той самий запит, одразу показується старий результат або стара помилка як остаточні, хоча новий запит уже йде. Причина: результат зіставлявся лише за текстом запиту і номером спроби.
+   Рішення користувача: виправити й додати тест. Виправлено: при зміні запиту збережений результат скидається під час рендеру. Тест: помилка → очищення → той самий запит → немає alert, є 10 skeleton-карток і «Searching…».
+2. `src/components/Hero.tsx:41`: на сенсорних пристроях показ постерів у Hero може зупинитися назавжди, бо дотик викликає `mouseenter` (пауза), а `mouseleave` часто не приходить.
+   Рішення користувача: виправити й додати тест. Виправлено: `onPointerEnter`/`onPointerLeave`, пауза лише при `pointerType === 'mouse'`. Новий тест на дотик; наявний тест паузи переписано на pointer-події з `pointerType: 'mouse'`.
+
+### After review
+
+1. Оновити інтерфейс після перегляду сторінки:
+   - поле пошуку по центру (`mx-auto w-full max-w-2xl`);
+   - виразніший, насиченіший фон сторінки, шапки й Hero (бірюзово-смарагдовий градієнт із синіми або теплими переливами) з добрим контрастом тексту й карток;
+   - Hero у стилі сучасних відеосервісів (наприклад, Apple TV+) з плавною зміною постерів популярних серіалів, з уже завантажених шоу, без зайвих запитів до API і без поломки тестів;
+   - акуратна стилізована заглушка з градієнтом або іконкою для карток без постера;
+   - після змін прогнати `npm test`, `npm run build`, `npm run lint` на Node 24, перевірити вигляд у браузері й показати diff.
+2. Виправити обидві знахідки `/code-review` і додати тести.
+
+### Browser check
+
+- Спроба запустити dev-сервер не вдалася: Vite знайшов інший свій процес для проєкту (PID 11920). Перевіряв на ньому: http://localhost:5173/ClaudeHomeWork/.
+- Відкрив сторінку: над сіткою карток є поле пошуку «Search by show name…».
+- Клікнув у поле і ввів «Breaking Bad»: 8 карток, перша «Breaking Bad», решта зі схожими назвами; «Show more» немає.
+- Виділив текст (Ctrl+A) і ввів «qwzxqwzx»: повідомлення «No shows found for “qwzxqwzx”.», карток немає; пішов 1 запит `search/shows?q=qwzxqwzx`.
+- Натиснув кнопку ×: поле порожнє, фокус у полі, 20 карток і «Show more».
+- Натиснув «Show more»: 40 карток.
+- Ввів «girls»: 10 карток (Girls, GIRLS, Shining Girls, Gilmore Girls…).
+- Стер текст (Ctrl+A, Backspace): 40 карток і «Show more»; запиту до каталогу не було, лише `search/shows?q=girls`.
+- Ввів «lost» і натиснув Escape: поле порожнє, 40 карток.
+- Підмінив `fetch` (503 для `/search/`) і ввів «friends»: alert «Could not load shows · Reason: HTTP 503 · Try again», 0 карток.
+- Повернув справжній `fetch` і натиснув «Try again»: 10 результатів (Friends…), alert зник.
+- Прочитав консоль: лише `[vite] connecting...` і `[vite] connected.`, помилок немає.
+- Після змін інтерфейсу відкрив сторінку: темна вітрина Hero («Featured now», «Discover TV shows», Person of Interest ★ 8.8, 2011, 5 точок, постер справа), поле пошуку по центру, бірюзово-блакитний фон.
+- Ліва частина Hero була майже чорна; після зміни класів (оновлення через HMR) фон став світлішим, видно розмитий постер Supernatural.
+- Почекав 7 с: постер змінився з Supernatural на Homeland; запитів до `api.tvmaze.com` не було.
+- Підмінив відповідь пошуку (шоу з `image: null` і шоу з битим посиланням на постер) і ввів «placeholder»: обидві картки з градієнтною заглушкою, іконкою TV і написом «NO POSTER».
+- Натиснув Escape і відкрив сторінку в iframe шириною 400 px: 2 колонки, постера справа в Hero немає, поле пошуку 347 px завширшки.
+- Прочитав консоль: лише повідомлення `[vite]` (connecting, connected, hot updated), помилок немає.
+- Після виправлень рев'ю відкрив сторінку, підмінив `fetch` (503 для пошуку) і ввів «lost»: alert «HTTP 503».
+- Натиснув Escape і знову ввів «lost» (справжній `fetch` із затримкою 1,5 с): alert немає, 10 skeleton-карток, «Searching…».
+- Почекав 3 с: перша картка «Lost», skeleton-карток немає; помилок у консолі немає.
+- Справжню відповідь HTTP 429, повільну мережу, режим «зменшити рух», дотик на сенсорному пристрої та інші браузери в браузері не перевіряв.

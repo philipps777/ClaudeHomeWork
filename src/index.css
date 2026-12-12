@@ -1,11 +1,43 @@
 @import "tailwindcss";
 
-/* Light "cold morning and dawn" background: icy blue-gray with a faint warm glow at the top. */
+/* Teal-emerald background with soft blue and warm glows. Text stays dark on light tints. */
 body {
-  @apply min-h-svh bg-slate-50 text-slate-900 antialiased;
+  @apply min-h-svh bg-teal-50 text-slate-900 antialiased;
   background-image:
-    radial-gradient(ellipse 90% 45% at 50% -5%, var(--color-orange-100), transparent 70%),
-    radial-gradient(ellipse 60% 35% at 85% 0%, var(--color-rose-100), transparent 70%),
-    linear-gradient(to bottom, var(--color-sky-50), var(--color-slate-100) 55%, var(--color-slate-50));
+    radial-gradient(ellipse 70% 50% at 0% 0%, color-mix(in oklab, var(--color-teal-300) 60%, transparent), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 100% 0%, color-mix(in oklab, var(--color-sky-300) 55%, transparent), transparent 70%),
+    radial-gradient(ellipse 55% 40% at 75% 55%, color-mix(in oklab, var(--color-amber-200) 40%, transparent), transparent 70%),
+    linear-gradient(160deg, var(--color-emerald-100), var(--color-teal-100) 35%, var(--color-cyan-50) 65%, var(--color-sky-100));
   background-attachment: fixed;
+}
+
+/* Hero showcase: slow zoom of the blurred backdrop and a soft fade-in of the featured text. */
+@keyframes hero-zoom {
+  from {
+    transform: scale(1.25);
+  }
+  to {
+    transform: scale(1.4);
+  }
+}
+
+@keyframes hero-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-backdrop {
+    animation: hero-zoom 14s ease-in-out infinite alternate;
+  }
+
+  .hero-fade-in {
+    animation: hero-fade-in 0.7s ease-out;
+  }
 }
