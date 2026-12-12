@@ -1,17 +1,24 @@
 import { useState } from 'react'
 import type { Show } from '../api/tvmaze'
-import { StarIcon, TvIcon } from './icons'
+import { StarIcon } from './icons'
+import { PosterPlaceholder } from './PosterPlaceholder'
 
 const MAX_GENRES = 3
 
-export function ShowCard({ show }: { show: Show }) {
+interface ShowCardProps {
+  show: Show
+  /** Opens the details of this show. */
+  onSelect: (show: Show) => void
+}
+
+export function ShowCard({ show, onSelect }: ShowCardProps) {
   const [imageFailed, setImageFailed] = useState(false)
   const hasPoster = show.posterUrl !== null && !imageFailed
   const shownGenres = show.genres.slice(0, MAX_GENRES)
   const hiddenGenres = show.genres.length - shownGenres.length
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-2xl bg-white/85 shadow-sm ring-1 ring-slate-200/80 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-sky-900/10 dark:bg-slate-900/85 dark:ring-slate-700/70 dark:hover:shadow-black/40">
+    <article className="group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl bg-white/85 shadow-sm ring-1 ring-slate-200/80 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-sky-900/10 dark:bg-slate-900/85 dark:ring-slate-700/70 dark:hover:shadow-black/40 has-focus-visible:ring-2 has-focus-visible:ring-teal-500">
       <div className="relative aspect-2/3 overflow-hidden bg-slate-100 dark:bg-slate-800">
         {hasPoster ? (
           <img
@@ -22,20 +29,7 @@ export function ShowCard({ show }: { show: Show }) {
             className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
         ) : (
-          <div
-            role="img"
-            aria-label={`No poster for ${show.name}`}
-            className="relative flex size-full flex-col items-center justify-center gap-3 overflow-hidden bg-linear-to-br from-teal-400 via-emerald-500 to-sky-600 text-white"
-          >
-            <div aria-hidden="true" className="absolute -top-10 -right-10 size-32 rounded-full bg-white/15 blur-2xl" />
-            <div aria-hidden="true" className="absolute -bottom-12 -left-8 size-36 rounded-full bg-sky-900/25 blur-2xl" />
-            <span className="relative flex size-16 items-center justify-center rounded-2xl bg-white/20 shadow-lg ring-1 ring-white/30 backdrop-blur-sm">
-              <TvIcon className="size-8" />
-            </span>
-            <span aria-hidden="true" className="relative text-xs font-semibold tracking-wide text-white/90 uppercase">
-              No poster
-            </span>
-          </div>
+          <PosterPlaceholder name={show.name} />
         )}
 
         <span
@@ -48,8 +42,18 @@ export function ShowCard({ show }: { show: Show }) {
       </div>
 
       <div className="flex flex-1 flex-col gap-2 p-3">
-        <h3 className="line-clamp-2 text-sm leading-snug font-semibold text-slate-900 dark:text-slate-100" title={show.name}>
-          {show.name}
+        <h3 className="text-sm leading-snug font-semibold text-slate-900 dark:text-slate-100" title={show.name}>
+          {/* The ::after layer stretches the button over the whole card, so a click anywhere opens the details.
+              The clamp is on the inner span: Chrome makes a direct child of a line-clamp box inline-block,
+              and an inline-block is one line for the clamp, so a long title would not be cut. */}
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => onSelect(show)}
+            className="block w-full text-left after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:outline-none"
+          >
+            <span className="line-clamp-2">{show.name}</span>
+          </button>
         </h3>
         <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{show.year ?? 'TBA'}</p>
         {shownGenres.length > 0 && (

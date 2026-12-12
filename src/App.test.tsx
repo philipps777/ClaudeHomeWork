@@ -600,3 +600,207 @@ describe('App theme', () => {
     expect(screen.getByRole('button', { name: 'Switch to light theme' })).toHaveAttribute('aria-pressed', 'true')
   })
 })
+
+describe('App show details', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const dialog = () => screen.getByRole('dialog')
+  const queryDialog = () => screen.queryByRole('dialog')
+  const cardButton = (name: string) => screen.getByRole('button', { name })
+
+  const fullShow = rawShow(1, {
+    name: 'Under the Dome',
+    genres: ['Drama', 'Science-Fiction', 'Thriller', 'Mystery'],
+    rating: { average: 6.5 },
+    premiered: '2013-06-24',
+    language: 'English',
+    status: 'Ended',
+    runtime: 60,
+    schedule: { time: '22:00', days: ['Thursday'] },
+    network: { name: 'CBS' },
+    summary: '<p><b>Under the Dome</b> is the story of a small town &amp; its people.</p>',
+    officialSite: 'http://www.cbs.com/shows/under-the-dome/',
+  })
+  const emptyShow = rawShow(2, {
+    name: 'Bare Show',
+    image: null,
+    rating: { average: null },
+    premiered: null,
+    genres: [],
+    language: null,
+    status: '',
+    runtime: null,
+    averageRuntime: null,
+    schedule: { time: '', days: [] },
+    network: null,
+    webChannel: null,
+    summary: '<p></p>',
+    officialSite: null,
+  })
+
+  async function renderCatalog() {
+    const mock = mockFetch()
+    render(<App />)
+    await answer(mock.calls[0], [fullShow, emptyShow, ...rawShows(3, 20)])
+    return mock
+  }
+
+  /** No "undefined", "null" or empty labels and values in the dialog. */
+  function expectNoEmptyValues() {
+    const text = dialog().textContent ?? ''
+    expect(text).not.toMatch(/undefined|null/i)
+    for (const item of dialog().querySelectorAll('dt, dd, li, h2, p')) {
+      expect(item.textContent?.trim()).not.toBe('')
+    }
+  }
+
+  it('opens the details of a catalog card without a new request', async () => {
+    const user = userEvent.setup()
+    const { fn } = await renderCatalog()
+
+    await user.click(cardButton('Under the Dome'))
+
+    const details = within(dialog())
+    expect(dialog()).toHaveAttribute('aria-modal', 'true')
+    expect(dialog()).toHaveAccessibleName('Under the Dome')
+    expect(details.getByRole('img', { name: 'Under the Dome poster' })).toHaveAttribute(
+      'src',
+      'https://static.tvmaze.com/1.jpg',
+    )
+    expect(details.getByLabelText('Rating 6.5')).toHaveTextContent('6.5')
+    expect(details.getByLabelText('Premiere year')).toHaveTextContent('2013')
+    const genres = within(details.getByRole('list', { name: 'Genres' })).getAllByRole('listitem')
+    expect(genres.map((item) => item.textContent)).toEqual(['Drama', 'Science-Fiction', 'Thriller', 'Mystery'])
+
+    const terms = dialog().querySelectorAll('dt')
+    const values = dialog().querySelectorAll('dd')
+    expect(Array.from(terms, (term) => term.textContent)).toEqual([
+      'Status',
+      'Language',
+      'Network',
+      'Runtime',
+      'Schedule',
+      'Official site',
+    ])
+    expect(Array.from(values, (value) => value.textContent)).toEqual([
+      'Ended',
+      'English',
+      'CBS',
+      '60 min',
+      'Thursday at 22:00',
+      'www.cbs.com',
+    ])
+    expect(details.getByRole('link', { name: 'www.cbs.com' })).toHaveAttribute(
+      'href',
+      'http://www.cbs.com/shows/under-the-dome/',
+    )
+    expect(details.getByText('Under the Dome is the story of a small town & its people.')).toBeInTheDocument()
+    expect(dialog().innerHTML).not.toContain('&lt;')
+    expectNoEmptyValues()
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
+  it('clamps the card title inside the button, so a long title is cut to two lines', async () => {
+    await renderCatalog()
+
+    // Chrome makes a direct child of a line-clamp box inline-block, which the clamp counts as one line.
+    // So the clamp must sit on the text itself, not on the h3 around the button.
+    const button = cardButton('Under the Dome')
+    expect(button.closest('h3')).not.toHaveClass('line-clamp-2')
+    expect(within(button).getByText('Under the Dome')).toHaveClass('line-clamp-2')
+  })
+
+  it('shows placeholders and hides rows for a show without optional data', async () => {
+    const user = userEvent.setup()
+    await renderCatalog()
+
+    await user.click(cardButton('Bare Show'))
+
+    const details = within(dialog())
+    expect(details.getByRole('heading', { name: 'Bare Show' })).toBeInTheDocument()
+    expect(details.getByRole('img', { name: 'No poster for Bare Show' })).toBeInTheDocument()
+    expect(details.getByLabelText('No rating')).toHaveTextContent('N/A')
+    expect(details.getByLabelText('Premiere year')).toHaveTextContent('TBA')
+    expect(details.getByText('No description available.')).toBeInTheDocument()
+    expect(details.queryByRole('list', { name: 'Genres' })).not.toBeInTheDocument()
+    expect(dialog().querySelector('dl')).toBeNull()
+    expectNoEmptyValues()
+  })
+
+  it('closes with the close button and moves focus back to the card', async () => {
+    const user = userEvent.setup()
+    await renderCatalog()
+    await user.click(cardButton('Under the Dome'))
+    expect(screen.getByRole('button', { name: 'Close details' })).toHaveFocus()
+    expect(document.body.style.overflow).toBe('hidden')
+
+    await user.click(screen.getByRole('button', { name: 'Close details' }))
+
+    expect(queryDialog()).not.toBeInTheDocument()
+    expect(cardButton('Under the Dome')).toHaveFocus()
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('closes with the Escape key', async () => {
+    const user = userEvent.setup()
+    await renderCatalog()
+    await user.click(cardButton('Under the Dome'))
+
+    await user.keyboard('{Escape}')
+
+    expect(queryDialog()).not.toBeInTheDocument()
+  })
+
+  it('closes on a click on the backdrop, but not on a click inside the dialog', async () => {
+    const user = userEvent.setup()
+    await renderCatalog()
+    await user.click(cardButton('Under the Dome'))
+
+    await user.click(within(dialog()).getByRole('heading', { name: 'Under the Dome' }))
+    expect(dialog()).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('show-details-overlay'))
+    expect(queryDialog()).not.toBeInTheDocument()
+  })
+
+  it('keeps Tab focus inside the dialog', async () => {
+    const user = userEvent.setup()
+    await renderCatalog()
+    await user.click(cardButton('Under the Dome'))
+    const close = screen.getByRole('button', { name: 'Close details' })
+    const link = within(dialog()).getByRole('link', { name: 'www.cbs.com' })
+
+    await user.tab()
+    expect(link).toHaveFocus()
+    await user.tab()
+    expect(close).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(link).toHaveFocus()
+  })
+
+  it('opens the details of a search result', async () => {
+    vi.useFakeTimers()
+    const { calls } = mockFetch()
+    render(<App />)
+    await answer(calls[0], rawShows(1, 20))
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search shows' }), { target: { value: 'girls' } })
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS)
+    })
+    await answer(calls[1], [
+      { score: 0.9, show: rawShow(139, { name: 'Girls', status: 'Ended', webChannel: { name: 'HBO Max' } }) },
+    ])
+
+    fireEvent.click(cardButton('Girls'))
+
+    const details = within(dialog())
+    expect(details.getByRole('heading', { name: 'Girls' })).toBeInTheDocument()
+    expect(details.getByText('Ended')).toBeInTheDocument()
+    expect(details.getByText('Web channel')).toBeInTheDocument()
+    expect(details.getByText('HBO Max')).toBeInTheDocument()
+    expectNoEmptyValues()
+  })
+})

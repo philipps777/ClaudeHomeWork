@@ -8,6 +8,21 @@ export interface TvmazeShow {
   genres: string[] | null
   rating: { average: number | null } | null
   image: { medium: string | null; original: string | null } | null
+  language?: string | null
+  status?: string | null
+  runtime?: number | null
+  averageRuntime?: number | null
+  schedule?: { time?: string | null; days?: string[] | null } | null
+  network?: { name?: string | null } | null
+  webChannel?: { name?: string | null } | null
+  /** HTML, for example `<p><b>Name</b> is a show…</p>`. */
+  summary?: string | null
+  officialSite?: string | null
+}
+
+export interface ShowChannel {
+  kind: 'network' | 'web'
+  name: string
 }
 
 export interface Show {
@@ -17,6 +32,16 @@ export interface Show {
   rating: number | null
   year: number | null
   genres: string[]
+  language: string | null
+  status: string | null
+  channel: ShowChannel | null
+  /** Episode length in minutes. */
+  runtime: number | null
+  schedule: { days: string[]; time: string | null }
+  /** Plain text without HTML; paragraphs are separated by a blank line. */
+  summary: string | null
+  /** Only an http(s) URL. */
+  officialSite: string | null
 }
 
 export interface ShowsPage {
@@ -40,17 +65,77 @@ export function isAbortError(error: unknown): boolean {
   )
 }
 
+/** A trimmed non-empty string, or null for anything else. */
+export function cleanText(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed === '' ? null : trimmed
+}
+
+function positiveNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
+}
+
+/**
+ * Turns the TVmaze HTML summary into plain text. DOMParser makes an inert document:
+ * scripts do not run and images do not load. Entities like `&amp;` are decoded.
+ */
+export function stripHtml(html: unknown): string | null {
+  const source = cleanText(html)
+  if (source === null) return null
+  // Raw line breaks inside the HTML are only whitespace. Only <br> and closing block tags start a paragraph.
+  const withBreaks = source
+    .replace(/\s+/g, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6])\s*>/gi, '\n')
+  const text = new DOMParser().parseFromString(withBreaks, 'text/html').body.textContent ?? ''
+  const paragraphs = text
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter((line) => line !== '')
+  return paragraphs.length > 0 ? paragraphs.join('\n\n') : null
+}
+
+function httpUrl(value: unknown): string | null {
+  const text = cleanText(value)
+  if (text === null) return null
+  try {
+    const url = new URL(text)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
+  } catch {
+    return null
+  }
+}
+
+function toChannel(raw: TvmazeShow): ShowChannel | null {
+  const network = cleanText(raw.network?.name)
+  if (network !== null) return { kind: 'network', name: network }
+  const web = cleanText(raw.webChannel?.name)
+  return web === null ? null : { kind: 'web', name: web }
+}
+
 export function toShow(raw: TvmazeShow): Show {
   const premiered = raw.premiered ?? ''
   const average = raw.rating?.average
+  const days = Array.isArray(raw.schedule?.days) ? raw.schedule.days : []
 
   return {
     id: raw.id,
-    name: raw.name,
+    name: cleanText(raw.name) ?? 'Untitled',
     posterUrl: raw.image?.medium ?? raw.image?.original ?? null,
     rating: typeof average === 'number' ? average : null,
     year: /^\d{4}/.test(premiered) ? Number(premiered.slice(0, 4)) : null,
     genres: raw.genres ?? [],
+    language: cleanText(raw.language),
+    status: cleanText(raw.status),
+    channel: toChannel(raw),
+    runtime: positiveNumber(raw.runtime) ?? positiveNumber(raw.averageRuntime),
+    schedule: {
+      days: days.map(cleanText).filter((day): day is string => day !== null),
+      time: cleanText(raw.schedule?.time),
+    },
+    summary: stripHtml(raw.summary),
+    officialSite: httpUrl(raw.officialSite),
   }
 }
 

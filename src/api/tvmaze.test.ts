@@ -13,8 +13,100 @@ describe('toShow', () => {
       rating: 8.25,
       year: 2013,
       genres: ['Drama', 'Thriller'],
+      language: null,
+      status: null,
+      channel: null,
+      runtime: null,
+      schedule: { days: [], time: null },
+      summary: null,
+      officialSite: null,
     })
   })
+
+  it('maps the detail fields', () => {
+    expect(
+      toShow(
+        rawShow(5, {
+          language: 'English',
+          status: 'Ended',
+          runtime: 60,
+          averageRuntime: 58,
+          schedule: { time: '22:00', days: ['Thursday', 'Friday'] },
+          network: { name: 'CBS' },
+          webChannel: { name: 'Paramount+' },
+          summary: '<p><b>Under the Dome</b> is the story of a small town.</p>',
+          officialSite: 'http://www.cbs.com/shows/under-the-dome/',
+        }),
+      ),
+    ).toMatchObject({
+      language: 'English',
+      status: 'Ended',
+      channel: { kind: 'network', name: 'CBS' },
+      runtime: 60,
+      schedule: { days: ['Thursday', 'Friday'], time: '22:00' },
+      summary: 'Under the Dome is the story of a small town.',
+      officialSite: 'http://www.cbs.com/shows/under-the-dome/',
+    })
+  })
+
+  it('maps null, empty and blank detail fields to null', () => {
+    expect(
+      toShow(
+        rawShow(6, {
+          name: '   ',
+          language: '',
+          status: '  ',
+          runtime: null,
+          averageRuntime: 0,
+          schedule: { time: '', days: ['', ' ', 'Monday'] },
+          network: { name: '' },
+          webChannel: null,
+          summary: '<p></p>',
+          officialSite: '',
+        }),
+      ),
+    ).toMatchObject({
+      name: 'Untitled',
+      language: null,
+      status: null,
+      channel: null,
+      runtime: null,
+      schedule: { days: ['Monday'], time: null },
+      summary: null,
+      officialSite: null,
+    })
+    expect(toShow(rawShow(7, { schedule: null, network: null, summary: null }))).toMatchObject({
+      schedule: { days: [], time: null },
+      channel: null,
+      summary: null,
+    })
+  })
+
+  it('strips HTML tags, decodes entities and keeps paragraphs in the summary', () => {
+    expect(
+      toShow(rawShow(8, { summary: '<p><b>A</b> &amp;   B</p><p></p><p>Second<br>line</p>' })).summary,
+    ).toBe('A & B\n\nSecond\n\nline')
+    expect(toShow(rawShow(9, { summary: '<p> <i> </i> </p>' })).summary).toBeNull()
+  })
+
+  it('keeps raw line breaks inside one paragraph as spaces', () => {
+    expect(toShow(rawShow(12, { summary: '<p>The story of\na small\r\n  town.</p><p>Next</p>' })).summary).toBe(
+      'The story of a small town.\n\nNext',
+    )
+  })
+
+  it('uses the web channel when there is no network, and the average runtime as a fallback', () => {
+    expect(
+      toShow(rawShow(10, { network: null, webChannel: { name: 'Netflix' }, runtime: null, averageRuntime: 45 })),
+    ).toMatchObject({ channel: { kind: 'web', name: 'Netflix' }, runtime: 45 })
+  })
+
+  it.each(['javascript:alert(1)', 'not a url', 'ftp://example.com/'])(
+    'drops an official site that is not an http(s) URL: %s',
+    (officialSite) => {
+      expect(toShow(rawShow(11, { officialSite })).officialSite).toBeNull()
+    },
+  )
 
   it('maps missing image, rating, premiere date and genres to placeholders', () => {
     expect(
