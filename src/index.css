@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Dark theme is the `dark` class on <html> (set by the theme toggle and the inline script in index.html). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Teal-emerald background with soft blue and warm glows. Text stays dark on light tints. */
 body {
   @apply min-h-svh bg-teal-50 text-slate-900 antialiased;
@@ -9,6 +12,16 @@ body {
     radial-gradient(ellipse 55% 40% at 75% 55%, color-mix(in oklab, var(--color-amber-200) 40%, transparent), transparent 70%),
     linear-gradient(160deg, var(--color-emerald-100), var(--color-teal-100) 35%, var(--color-cyan-50) 65%, var(--color-sky-100));
   background-attachment: fixed;
+}
+
+/* Dark theme: deep slate with faint teal and sky glows. Text stays light. */
+html.dark body {
+  @apply bg-slate-950 text-slate-100;
+  background-image:
+    radial-gradient(ellipse 70% 50% at 0% 0%, color-mix(in oklab, var(--color-teal-800) 45%, transparent), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 100% 0%, color-mix(in oklab, var(--color-sky-900) 50%, transparent), transparent 70%),
+    radial-gradient(ellipse 55% 40% at 75% 55%, color-mix(in oklab, var(--color-teal-950) 50%, transparent), transparent 70%),
+    linear-gradient(160deg, var(--color-slate-950), var(--color-slate-900) 50%, var(--color-slate-950));
 }
 
 /* Hero showcase: slow zoom of the blurred backdrop and a soft fade-in of the featured text. */

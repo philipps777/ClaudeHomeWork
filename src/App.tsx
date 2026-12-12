@@ -61,7 +61,7 @@ function App() {
               {error === null && hasMore && !isInitialLoading && (
                 <LoadMoreButton isLoading={isLoadingMore} onClick={showMore} />
               )}
-              {!hasMore && <p className="text-sm text-slate-600">You've reached the end.</p>}
+              {!hasMore && <p className="text-sm text-slate-600 dark:text-slate-400">You've reached the end.</p>}
             </div>
           </section>
         )}

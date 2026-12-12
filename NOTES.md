@@ -360,3 +360,119 @@ Changed files:
 - Натиснув Escape і знову ввів «lost» (справжній `fetch` із затримкою 1,5 с): alert немає, 10 skeleton-карток, «Searching…».
 - Почекав 3 с: перша картка «Lost», skeleton-карток немає; помилок у консолі немає.
 - Справжню відповідь HTTP 429, повільну мережу, режим «зменшити рух», дотик на сенсорному пристрої та інші браузери в браузері не перевіряв.
+
+## Feature 3
+
+### Prompt
+
+Додай перемикач світлої і темної теми.
+Вибрана тема зберігається після перезавантаження сторінки.
+Готово, коли у світлій темі сторінка має світлий фон і темний текст, у темній темі — темний фон і світлий текст, вибрана тема зберігається у localStorage і залишається такою самою після перезавантаження сторінки, а перевірити це можна за допомогою тестів та в браузері (перемикання теми, перезавантаження сторінки, перевірка стану).
+Перевір результат у браузері: покажи, що перевірив, що побачив і чого не перевірив.
+Якщо в консолі є помилки, наведи їх.
+Перед планом спитай мене про все, що незрозуміло.
+Після затвердження плану спершу створи в NOTES.md розділ «Feature 3» з підрозділами Prompt, Plan changes і Plan.
+У Prompt встав цей промпт без змін.
+У Plan changes перелічи українською, що я просив змінити в плані, або напиши None.
+У Plan встав затверджений план без змін, тільки зроби його заголовки на три рівні нижчими.
+
+### Plan changes
+
+None
+
+### Plan
+
+#### Feature 3: Light / dark theme toggle
+
+##### Context
+PrimeSerials has only a light theme (teal-emerald gradient, dark text).
+Goal: a toggle in the Header switches between light and dark themes.
+The choice is saved in `localStorage` and is the same after a page reload.
+Light theme: light background, dark text. Dark theme: dark background, light text.
+
+##### Decisions (from your answers)
+- First visit (nothing saved): follow the OS setting (`prefers-color-scheme: dark`). After a click, the saved choice wins.
+- Toggle: round icon button at the right of the sticky Header. Moon icon in light theme, sun icon in dark theme.
+  `aria-label` "Switch to dark theme" / "Switch to light theme", `aria-pressed` = dark is on.
+- Dark palette: background slate-950 with faint teal/sky glows (dark version of the current gradient). Cards slate-900, text slate-100 / slate-400, teal accent stays.
+
+##### Mechanism
+- Tailwind 4 class-based dark variant: in `src/index.css` add `@custom-variant dark (&:where(.dark, .dark *));`.
+- The theme is the `dark` class on `<html>` plus `style.colorScheme` (`light` / `dark`), so native controls (scrollbar, search input) match.
+- localStorage key: `theme`, values `"light"` / `"dark"`. Any other value is ignored (falls back to OS setting).
+- No flash of the wrong theme on reload: a small inline script in `<head>` of `index.html` reads `localStorage.theme` (in `try/catch`) and `matchMedia`, and sets the class before the first paint.
+- If `localStorage` throws (private mode, blocked storage), the toggle still works for the session; no crash.
+
+##### Implementation
+First step: add section "## Feature 3" to `NOTES.md` with "### Prompt" (your prompt, unchanged), "### Plan changes" (in Ukrainian, or "None"), "### Plan" (this approved plan, headings three levels lower).
+
+New files:
+- `src/theme.ts`
+  - `type Theme = 'light' | 'dark'`, `THEME_STORAGE_KEY = 'theme'`.
+  - `readStoredTheme(): Theme | null` (try/catch, validates the value).
+  - `getInitialTheme(): Theme` — stored value, else `matchMedia('(prefers-color-scheme: dark)')`, else `'light'`.
+  - `applyTheme(theme)` — toggles `dark` class on `document.documentElement`, sets `colorScheme`.
+  - `saveTheme(theme)` — `localStorage.setItem` in try/catch.
+- `src/hooks/useTheme.ts` — `useState(getInitialTheme)`, effect calls `applyTheme`, `toggleTheme()` flips the state and calls `saveTheme`. Returns `{ theme, toggleTheme }`.
+- `src/components/ThemeToggle.tsx` — the icon button described above.
+- `src/theme.test.ts`, `src/hooks/useTheme.test.ts` (or tests in `App.test.tsx`, see Tests).
+
+Changed files:
+- `src/components/icons.tsx` — add `SunIcon`, `MoonIcon` (inline SVG, same style as existing icons).
+- `src/components/Header.tsx` — `justify-between`, render `<ThemeToggle />` on the right; dark classes for the bar.
+- `index.html` — inline theme script in `<head>`.
+- `src/index.css` — `@custom-variant dark`; `html.dark body` with `bg-slate-950 text-slate-100` and a dark gradient (slate-950 base, teal-900/sky-900 glows).
+- Dark classes (`dark:`) in all components with light colors, same pattern everywhere:
+  `bg-white/xx` → `dark:bg-slate-900/xx`, `text-slate-900` → `dark:text-slate-100`, `text-slate-500/600` → `dark:text-slate-400`, `ring/border-slate-200` → `dark:ring/border-slate-700/800`, teal chips `bg-teal-50 text-teal-800` → `dark:bg-teal-950 dark:text-teal-200`, links `text-teal-700` → `dark:text-teal-300`.
+  Files: `ShowCard.tsx`, `ShowCardSkeleton.tsx`, `SearchBar.tsx`, `LoadMoreButton.tsx`, `ErrorMessage.tsx`, `NoResults.tsx`, `Footer.tsx`, `App.tsx` (end text). `Hero.tsx` is already dark; only check it, change only if contrast is poor.
+- `src/test/setup.ts` — clear `localStorage` and remove the `dark` class from `<html>` after each test; a default `matchMedia` stub (jsdom has none) returning `matches: false`.
+
+##### Tests
+- `src/theme.test.ts`:
+  - no stored value + OS light → `light`; no stored value + OS dark → `dark`;
+  - stored `dark` wins over OS light, stored `light` wins over OS dark;
+  - invalid stored value → OS setting;
+  - `localStorage.getItem` / `setItem` throws → no exception, falls back to OS setting.
+- `src/App.test.tsx` (new `describe('App theme')`):
+  - initial render in light: `<html>` has no `dark` class, button "Switch to dark theme", `aria-pressed="false"`;
+  - click → `<html>` has `dark` class, `localStorage.theme === 'dark'`, button "Switch to light theme";
+  - click again → no `dark` class, `localStorage.theme === 'light'`;
+  - "reload": unmount, render `<App />` again with `localStorage.theme = 'dark'` → `<html>` has `dark` class from the first render.
+- jsdom does not compute Tailwind styles, so "light background / dark text" is checked in the browser, not in tests.
+
+##### Verification
+1. `npm test`, `npm run build`, `npm run lint` — all must pass.
+2. Browser (Claude in Chrome, dev server http://localhost:5173/ClaudeHomeWork/):
+   - Clear `localStorage.theme`, reload: theme follows the OS setting; record which one.
+   - Screenshot in light theme; read `getComputedStyle(document.body)` `background-color` / `background-image` and `color`: light background, dark text.
+   - Click the toggle: screenshot in dark theme; computed styles show dark background, light text; `localStorage.theme === 'dark'`; check cards, search field, error/end text, Footer are readable.
+   - Reload: still dark, no light flash visible on screenshot; `<html class="dark">`.
+   - Click again, reload: light, `localStorage.theme === 'light'`.
+   - Keyboard: Tab to the toggle, Enter switches the theme, focus ring visible.
+   - Read console messages; list all errors and warnings.
+3. Report what was checked, what was seen, and what was not checked (e.g. other browsers, real OS theme change while the page is open).
+4. After implementation, add "### Browser check" to the Feature 3 section in `NOTES.md` (same style as Feature 1/2). No commit until you ask.
+
+### Code review
+
+Один запуск `/code-review` (незакомічені зміни Feature 3): проблем не знайдено.
+
+### After review
+
+None
+
+### Browser check
+
+- Спроба запустити dev-сервер не вдалася: Vite знайшов інший свій процес для проєкту (PID 11920). Перевіряв на ньому: http://localhost:5173/ClaudeHomeWork/.
+- Видалив `localStorage.theme` і перезавантажив сторінку: ОС не просить темну тему (`prefers-color-scheme: dark` = false), тема світла, `<html>` без класу `dark`, `color-scheme: light`.
+- Світла тема: фон `body` `oklch(0.984 0.014 180.72)` із бірюзовим градієнтом (світлий), текст `oklch(0.208 0.042 265.755)` (темний); кнопка-місяць праворуч у Header, «Switch to dark theme», `aria-pressed="false"`.
+- Клікнув перемикач мишею: фон `oklch(0.129 0.042 264.695)` (темний, slate-950 із бірюзовими відблисками), текст `oklch(0.968 0.007 247.896)` (світлий); `localStorage.theme = "dark"`, `<html class="dark">`, кнопка-сонце, `aria-pressed="true"`.
+- Темна тема: картки темні (slate-900/85), назви світлі, рік і Footer сірі (slate-400), чипи жанрів читаються, поле пошуку темне зі світлим текстом, кнопка «Show more» бірюзова.
+- Перезавантажив сторінку: тема лишилася темною, `localStorage.theme = "dark"`, 20 карток.
+- Перевірив HTML від сервера: скрипт теми в `<head>` стоїть перед `/src/main.tsx`. Сам момент першого кадру (чи немає спалаху світлої теми) скриншотом не зловиш, тому візуально не перевіряв.
+- Перейшов клавішею Tab на перемикач: фокус на кнопці, видно бірюзове кільце фокуса. Натиснув Enter: тема світла, `localStorage.theme = "light"`.
+- Перезавантажив сторінку: тема лишилася світлою, кнопка «Switch to dark theme».
+- Темна тема, пошук «qwzxqwzx»: блок «No shows found…» темний, текст читається.
+- Темна тема, підмінив `fetch` (503 для пошуку): alert «Could not load shows · Reason: HTTP 503 · Try again» темно-червоний, текст читається. Потім повернув справжній `fetch`.
+- Прочитав консоль: лише `[vite] connecting...` і `[vite] connected.`, помилок і попереджень немає.
+- Не перевіряв: зміну теми ОС під час відкритої сторінки (сторінка її не відстежує, тільки при першому відвідуванні), заблокований `localStorage` у браузері (лише тестом), інші браузери, мобільну ширину в темній темі.

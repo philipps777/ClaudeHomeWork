@@ -556,3 +556,47 @@ describe('App hero showcase', () => {
     expect(hero().getByText('Show 2')).toBeInTheDocument()
   })
 })
+
+describe('App theme', () => {
+  const html = () => document.documentElement
+
+  it('starts in the light theme when nothing is saved and the OS prefers light', () => {
+    mockFetch()
+    render(<App />)
+
+    expect(html()).not.toHaveClass('dark')
+    const toggle = screen.getByRole('button', { name: 'Switch to dark theme' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('switches the theme and saves it in localStorage', async () => {
+    const user = userEvent.setup()
+    mockFetch()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Switch to dark theme' }))
+    expect(html()).toHaveClass('dark')
+    expect(localStorage.getItem('theme')).toBe('dark')
+    expect(screen.getByRole('button', { name: 'Switch to light theme' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByRole('button', { name: 'Switch to light theme' }))
+    expect(html()).not.toHaveClass('dark')
+    expect(localStorage.getItem('theme')).toBe('light')
+  })
+
+  it('keeps the saved theme after a reload', async () => {
+    const user = userEvent.setup()
+    mockFetch()
+    const { unmount } = render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Switch to dark theme' }))
+    unmount()
+
+    // A reload starts from a fresh document: only localStorage is left.
+    html().classList.remove('dark')
+    mockFetch()
+    render(<App />)
+
+    expect(html()).toHaveClass('dark')
+    expect(screen.getByRole('button', { name: 'Switch to light theme' })).toHaveAttribute('aria-pressed', 'true')
+  })
+})
